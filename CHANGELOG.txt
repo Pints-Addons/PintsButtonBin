@@ -1,0 +1,14 @@
+Pint's Button Bin - Changelog
+
+v1.0.1
+- The bin opens and closes in a fight too (its button is now a secure button). Outside a fight everything works as
+  before; during one, Escape, hover and close-after-click wait until it ends - click the bin to close it.
+
+v1.0
+- First public release.
+- Gathers add-on minimap buttons (including every LibDBIcon button) into one button; click it for a grid of them.
+- Leaves Blizzard's own minimap pieces alone, and skips map pins, arrows and overlays.
+- Every button shown at full brightness in the bin; a count on the bin of how many it holds.
+- Options: close after a click, open on hover, buttons per row, spacing, size, look again, reset position.
+- /pmb list, /pmb include <name>, /pmb ignore <name> (and un-/all versions) to choose exactly what goes in.
+- Works on Classic Era and WoW Forever.
