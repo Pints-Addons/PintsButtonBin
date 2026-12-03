@@ -2,7 +2,7 @@
 ## Title: |cffd4a017Pint's|r Button Bin
 ## Notes: Gathers the add-on buttons from around the minimap into one button. Click to show them, middle-drag or Alt-drag to move. /pmb
 ## Author: Jake (Pint's Add-ons, built with Claude)
-## Version: 1.0.1
+## Version: 1.0.2
 ## X-Curse-Project-ID: 1784708
 ## Category: Pint's Add-ons
 ## Group: Pint's Add-ons

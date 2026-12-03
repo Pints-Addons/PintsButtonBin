@@ -79,6 +79,10 @@ local function Layout()
 		local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
 		b:ClearAllPoints()
 		b:SetPoint("CENTER", panel, "TOPLEFT", 8 + cell / 2 + col * cell, -8 - cell / 2 - row * cell)
+		-- (LibDBIcon 56 and later pin their buttons' layer - medium, level 8 - so they stayed behind the panel's dark
+		-- background: unpin, lift above the panel)
+		if b.SetFixedFrameStrata then b:SetFixedFrameStrata(false) end
+		if b.SetFixedFrameLevel then b:SetFixedFrameLevel(false) end
 		b:SetFrameStrata("FULLSCREEN"); b:SetFrameLevel(20)
 		if b.EnableMouse then b:EnableMouse(true) end
 		-- full brightness: some add-ons fade their minimap buttons until you hover the minimap
@@ -143,6 +147,7 @@ local function Release(name)
 		placing = true
 		f:SetParent(s.parent or Minimap); f:ClearAllPoints()
 		for _, p in ipairs(s.points) do f:SetPoint(unpack(p)) end
+		if f.SetFixedFrameStrata then f:SetFixedFrameStrata(false) end
 		if s.strata then f:SetFrameStrata(s.strata) end
 		placing = false
 	end

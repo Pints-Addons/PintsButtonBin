@@ -1,5 +1,9 @@
 Pint's Button Bin - Changelog
 
+v1.0.2
+- Buttons made by a newer LibDBIcon (version 56 and later - LayerSwap brings one) show in the bin again: that version
+  pins its buttons to a low layer, so they sat hidden behind the bin's dark panel.
+
 v1.0.1
 - The bin opens and closes in a fight too (its button is now a secure button). Outside a fight everything works as
   before; during one, Escape, hover and close-after-click wait until it ends - click the bin to close it.
