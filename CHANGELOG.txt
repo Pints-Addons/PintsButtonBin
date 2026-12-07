@@ -1,5 +1,10 @@
 Pint's Button Bin - Changelog
 
+v1.0.3
+- WoW Forever: the bar above the minimap (zone name, clock, calendar, search) sits across the top of the ring, the mail
+  icon on the ring opposite the moon button, level with it. /pmb ring says what was moved; /pmb ringoff
+  turns it off (then /reload), /pmb ringon back on.
+
 v1.0.2
 - Buttons made by a newer LibDBIcon (version 56 and later - LayerSwap brings one) show in the bin again: that version
   pins its buttons to a low layer, so they sat hidden behind the bin's dark panel.

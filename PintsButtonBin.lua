@@ -314,6 +314,16 @@ SlashCmdList.PINTSBUTTONBIN = function(msg)
 			Print(("%s: shown %s mouse %s strata %s level %d alpha %.2f/%.2f"):format(n, tostring(b:IsVisible()), tostring(b.IsMouseEnabled and b:IsMouseEnabled()),
 				b:GetFrameStrata(), b:GetFrameLevel(), b:GetAlpha(), b:GetEffectiveAlpha()))
 		end
+	elseif cmd == "ring" then
+		local function N(f) return f and ((f.GetDebugName and f:GetDebugName()) or (f.GetName and f:GetName()) or "unnamed") or "not found" end
+		local r = BIN.ring or {}
+		local h = {}; for _, f in ipairs(r.header or {}) do h[#h + 1] = N(f) end
+		Print("ring layout " .. (db.ringLayout ~= false and "on" or "off") .. (r.why and (" - " .. r.why) or ""))
+		Print("bar pieces moved: " .. (#h > 0 and table.concat(h, ", ") or "none"))
+		local l = {}; for _, x in ipairs(r.level or {}) do l[#l + 1] = N(x[1]) end
+		Print("kept level with the zone: " .. (#l > 0 and table.concat(l, ", ") or "none"))
+		Print("mail: " .. N(r.mail) .. "   moon: " .. N(r.moon))
+	elseif cmd == "ringoff" or cmd == "ringon" then db.ringLayout = (cmd == "ringon"); if db.ringLayout then BIN.RingLayout() end; Print("minimap ring layout " .. (db.ringLayout and "on." or "off - /reload to put the minimap back."))
 	elseif cmd == "options" or cmd == "" then BIN.ToggleOptions()
 	elseif cmd == "off-mbb" then local off = (C_AddOns and C_AddOns.DisableAddOn) or DisableAddOn; pcall(off, "MinimapButtonButton"); Print("MinimapButtonButton switched off - /reload to finish.")
 	else Print("/pmb - options   /pmb list   /pmb include|uninclude|ignore|unignore <name>   /pmb unincludeall|unignoreall") end
@@ -340,3 +350,156 @@ ev:SetScript("OnEvent", function(_, e, a1)
 		if layoutAfterCombat then layoutAfterCombat = nil; Layout() end
 	end
 end)
+---------------------------------------------------------------- the minimap's bar and buttons on its ring
+-- (WoW Forever) the bar above the minimap - zone name, clock, calendar, search - comes down to sit across the top of
+-- the ring, and the mail icon sits on the ring opposite the moon button, level with it.
+-- The pieces are found by where they are, not by name (the frame names differ between game versions): everything of
+-- the minimap cluster's that sits above the ring is the bar; the moon is the round button on the ring at about half
+-- past one. The minimap itself is held where it is first (on the modern client it hangs from the bar). Out of combat
+-- only; anything the game moves back is put back on the ring. /pmb ring says what was moved; /pmb ringoff, ringon.
+local pinned, placing = {}, false
+local function Scale(f) return (f.GetEffectiveScale and f:GetEffectiveScale()) or (f:GetParent() and f:GetParent():GetEffectiveScale()) or 1 end
+local function Pin(f, place)
+	if not f or (f.IsForbidden and f:IsForbidden()) then return end
+	pinned[f] = place
+	placing = true; pcall(function() f:ClearAllPoints(); place(f) end); placing = false
+	if not f.pintsPinHook then
+		f.pintsPinHook = true
+		hooksecurefunc(f, "SetPoint", function(self)
+			if placing or not pinned[self] or db.ringLayout == false then return end
+			C_Timer.After(0, function()
+				if InCombatLockdown() or not pinned[self] then return end
+				placing = true; pcall(function() self:ClearAllPoints(); pinned[self](self) end); placing = false
+			end)
+		end)
+	end
+end
+-- hold f at a spot given in screen pixels, measured from the minimap's bottom-left corner (keeping its size)
+local function PinAt(f, sx, sy)
+	local w, h = f:GetSize()
+	Pin(f, function(x)
+		local fs = Scale(x)
+		x:SetPoint("CENTER", Minimap, "BOTTOMLEFT", sx / fs, sy / fs)
+		if w and w > 0 and h and h > 0 then x:SetSize(w, h) end
+	end)
+end
+local function Center(f)   -- screen pixels from the minimap's bottom-left
+	local x, y = f:GetCenter()
+	if not x then return end
+	local fs, ms = Scale(f), Minimap:GetEffectiveScale()
+	return x * fs - Minimap:GetLeft() * ms, y * fs - Minimap:GetBottom() * ms
+end
+local function RingXY(clock)   -- a spot on the ring, screen pixels from the minimap's bottom-left
+	local ms = Minimap:GetEffectiveScale()
+	local w = Minimap:GetWidth() * ms
+	local r = w / 2 + 6 * ms
+	local a = math.rad(90 - clock * 30)
+	return w / 2 + r * math.cos(a), Minimap:GetHeight() * ms / 2 + r * math.sin(a)
+end
+BIN.ring = {}
+function BIN.RingLayout()
+	if not (db and Minimap and MinimapCluster) or db.ringLayout == false then return end
+	if type(issecretvalue) ~= "function" then return end      -- (WoW Forever only: Classic Era keeps its minimap)
+	if InCombatLockdown() then BIN.ringWait = true; return end
+	if not (Minimap:GetLeft() and Minimap:GetWidth() > 0) then return end
+	local ring = BIN.ring
+	local ms = Minimap:GetEffectiveScale()
+	local W, H = Minimap:GetWidth() * ms, Minimap:GetHeight() * ms
+	local skip = { [Minimap] = true, [_G.PintsButtonBinButton or Minimap] = true }
+	-- the mail icon
+	ring.mail = ring.mail or (MinimapCluster.IndicatorFrame and MinimapCluster.IndicatorFrame.MailFrame) or _G.MiniMapMailFrame or MinimapCluster.MailFrame
+	-- the moon: the game's day/night button (GameTimeFrame) when it's a round button on the ring, else whatever round
+	-- button sits on the ring at about half past one
+	local gt = _G.GameTimeFrame
+	if not ring.moon and gt and gt:IsVisible() and not (gt.IsForbidden and gt:IsForbidden()) then
+		local gx, gy = Center(gt)
+		local gw, gh = gt:GetSize()
+		if gx and gy < H + 10 * ms and gw and math.abs(gw - gh) < 10 then ring.moon = gt end
+	end
+	if not ring.moon then
+		local best, bestD
+		for _, h in ipairs({ Minimap, MinimapCluster, MinimapBackdrop }) do
+			for _, f in ipairs(h and { h:GetChildren() } or {}) do
+				if not skip[f] and f ~= ring.mail and f:IsVisible() and not (f.IsForbidden and f:IsForbidden()) then
+					local fw, fh = f:GetSize()
+					local x, y = Center(f)
+					if x and fw and fw * Scale(f) >= 16 and fw * Scale(f) <= 60 and math.abs(fw - fh) < 10 then
+						local dx, dy = x - W / 2, y - H / 2
+						local dist, ang = math.sqrt(dx * dx + dy * dy), math.deg(math.atan2(dy, dx))
+						if dist > W / 2 - 14 * ms and dist < W / 2 + 40 * ms and ang > 15 and ang < 75 then
+							if not bestD or math.abs(ang - 45) < bestD then best, bestD = f, math.abs(ang - 45) end
+						end
+					end
+				end
+			end
+		end
+		ring.moon = best
+	end
+	-- the bar: the cluster's pieces above the top of the ring (not the mail icon), first time only
+	if not ring.header then
+		ring.header = {}
+		local zt = MinimapCluster.ZoneTextButton or _G.MinimapZoneTextButton
+		local function Above(f)
+			if skip[f] or f == ring.mail or f == ring.moon or (f.IsForbidden and f:IsForbidden()) then return false end
+			if f.IsVisible and not f:IsVisible() then return false end
+			local x, y = Center(f)
+			return x and y > H + 2 and x > -W * 0.5 and x < W * 1.5
+		end
+		for _, f in ipairs({ MinimapCluster:GetChildren() }) do
+			-- (a holder of several indicators - the mail among them - stays: only the mail moves)
+			if Above(f) and not (ring.mail and ring.mail:GetParent() == f) then ring.header[#ring.header + 1] = f end
+		end
+		for _, r in ipairs({ MinimapCluster:GetRegions() }) do if Above(r) then ring.header[#ring.header + 1] = r end end
+		local zx, zy = zt and Center(zt)
+		if not zy then
+			-- (no zone line found: the bar is the highest piece)
+			for _, f in ipairs(ring.header) do local _, y = Center(f); if y and (not zy or y > zy) then zy = y end end
+		end
+		if not zy then ring.why = "no bar found above the minimap"; return end
+		-- the zone line sits on top of the ring (the ring's frame reaches ~10 pixels past the map)
+		ring.drop = zy - (H + 15 * ms)
+		-- every small button level with the zone line before the move (search, clock, calendar - wherever they hang
+		-- from), so they can be kept level with it after
+		local level, seen = {}, {}
+		local function Walk(f, depth)
+			for _, c in ipairs({ f:GetChildren() }) do
+				if not seen[c] and c ~= Minimap and c ~= ring.mail and c ~= ring.moon and not (c.IsForbidden and c:IsForbidden()) then
+					seen[c] = true
+					if c:IsVisible() then
+						local cw = c:GetWidth() * Scale(c)
+						local cx, cy = Center(c)
+						if cx and cw <= 60 * ms and math.abs(cy - zy) < 14 * ms then level[#level + 1] = { c, cx, cy } end
+					end
+					if depth < 3 then Walk(c, depth + 1) end
+				end
+			end
+		end
+		Walk(MinimapCluster, 1)
+		ring.level = level
+		-- (everything measured before the minimap moves: asking where a frame is after it moved gives the new spot)
+		local spots = {}
+		for _, f in ipairs(ring.header) do local fx, fy = Center(f); if fx then spots[#spots + 1] = { f, fx, fy } end end
+		if ring.moon then ring.moonAt = { Center(ring.moon) } end
+		-- the minimap is held by the cluster rather than by the bar, and raised by as much as the bar came down: the bar
+		-- stays at its old height (just under Pint's Panel) and the ring comes up to meet it
+		local x, y = Minimap:GetCenter(); local cx, cy = MinimapCluster:GetCenter()
+		local cs = MinimapCluster:GetEffectiveScale()
+		local ox, oy = (x * ms - cx * cs) / ms, (y * ms - cy * cs) / ms + ring.drop / ms
+		Pin(Minimap, function(f) f:SetPoint("CENTER", MinimapCluster, "CENTER", ox, oy) end)
+		for _, sp in ipairs(spots) do PinAt(sp[1], sp[2], sp[3] - ring.drop) end
+		for _, l in ipairs(level) do PinAt(l[1], l[2], l[3] - ring.drop) end
+	end
+	-- the moon at half past one, the mail opposite it at half past ten
+	if ring.moon then local x, y = RingXY(1.5); PinAt(ring.moon, x, y) end
+	if ring.mail then local x, y = RingXY(10.5); PinAt(ring.mail, x, y) end
+	ring.why = nil
+end
+do
+	local rf = CreateFrame("Frame")
+	rf:RegisterEvent("PLAYER_ENTERING_WORLD"); rf:RegisterEvent("PLAYER_REGEN_ENABLED")
+	rf:SetScript("OnEvent", function(_, e)
+		if e == "PLAYER_REGEN_ENABLED" then if BIN.ringWait then BIN.ringWait = nil; BIN.RingLayout() end return end
+		-- (the game finishes laying out the minimap a moment after logging in)
+		C_Timer.After(2, BIN.RingLayout)
+	end)
+end
